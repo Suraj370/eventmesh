@@ -55,7 +55,11 @@ Redis: shared idempotency store (dedup across analytics-consumer replicas)
 | Idempotency | Redis (`SETNX` + TTL), shared across replicas |
 | Language | Go |
 | Containers | Docker |
+| Orchestration | Kubernetes (kind locally, GKE on GCP) |
+| Package Management | Helm |
+| GitOps | ArgoCD |
 | Observability | Prometheus, Grafana |
+| IaC | Terraform (VPC + GKE + Artifact Registry modules) |
 
 ## Project Structure
 
@@ -80,6 +84,18 @@ internal/
 proto/                  gateway.proto — the one contract every producer speaks
 config/routes.yaml       event-type -> topic routing table
 scripts/register-schemas.sh   seeds the demo schemas into a running registry
+
+charts/eventmesh/       Helm chart for every service + Kafka + Redis
+  templates/
+    grafana-dashboard.yaml    Grafana dashboard provisioned as ConfigMap
+    prometheusrule.yaml       PrometheusRules for DLQ/lag/reject/restart alerting
+    servicemonitor.yaml       ServiceMonitor for auto-discovery
+
+argocd/                 ArgoCD Application manifest
+infra/                  Terraform modules
+  modules/vpc/          VPC-native network + subnet (pod/service ranges) + Cloud NAT
+  modules/gke/          GKE cluster (private nodes, Workload Identity) + node pool
+  modules/artifact-registry/  Artifact Registry repo per service + cleanup policy
 ```
 
 ## Development phases
@@ -101,9 +117,11 @@ This repo is being built as a sequence of phases, each its own commit:
    + Redis, with resource requests/limits and health probes on everything
    that exposes an HTTP port, plus a ServiceMonitor, PrometheusRule, and
    Grafana dashboard for the mesh's actual metrics.
-6. **GCP infrastructure** *(next)* — Terraform for GKE + Artifact Registry +
-   VPC, GCP-native from the start.
-7. **GitOps** *(next)* — ArgoCD Application manifest for auto-sync on push.
+6. **GCP infrastructure** — Terraform for GKE + Artifact Registry + VPC,
+   GCP-native from the start: VPC-native networking, private nodes behind
+   Cloud NAT, Workload Identity enabled, one Artifact Registry repo per
+   service.
+7. **GitOps** — ArgoCD Application manifest for auto-sync on push.
 
 ## Local Setup
 
@@ -157,3 +175,28 @@ Deployment's normal restart behavior instead.
 don't survive a pod reschedule. That's fine for a demo; a real deployment
 would back it with a PVC or an external store before scaling past one
 replica.
+
+## Infrastructure (Terraform)
+
+Terraform modules provision the full GCP stack: a VPC-native network with
+Cloud NAT, a private-nodes GKE cluster with Workload Identity enabled, and
+one Artifact Registry repo per service.
+
+```bash
+cd infra
+terraform init
+terraform plan -var="gcp_project=<your-project-id>"
+terraform apply -var="gcp_project=<your-project-id>"
+# then:
+gcloud container clusters get-credentials eventmesh-gke --region asia-south1 --project <your-project-id>
+```
+
+Remote state is stored in a GCS bucket — set the real bucket name in
+`infra/providers.tf` before `terraform init`.
+
+## GitOps
+
+```bash
+kubectl apply -f argocd/eventmesh-app.yml
+# ArgoCD auto-syncs charts/eventmesh on every push to main
+```
