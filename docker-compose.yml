@@ -1,0 +1,157 @@
+services:
+  kafka:
+    image: apache/kafka:4.3.0
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker, controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092, PLAINTEXT_HOST://:29092, CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092, PLAINTEXT_HOST://localhost:29092
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT, PLAINTEXT_HOST:PLAINTEXT, CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - eventmesh-net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - eventmesh-net
+
+  schema-registry:
+    build:
+      context: .
+      dockerfile: Dockerfiles/schema-registry.Dockerfile
+    ports:
+      - "8080:8080"
+    networks:
+      - eventmesh-net
+
+  seed-schemas:
+    image: curlimages/curl:8.11.0
+    depends_on:
+      - schema-registry
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        until curl -sf http://schema-registry:8080/schemas; do echo waiting for schema-registry; sleep 2; done
+        curl -sf -X POST http://schema-registry:8080/schemas -d '{"event_type":"order.created","version":1,"required":["order_id","customer_id","amount"],"fields":{"order_id":"string","customer_id":"string","amount":"number"}}'
+        curl -sf -X POST http://schema-registry:8080/schemas -d '{"event_type":"user.signup","version":1,"required":["user_id","email"],"fields":{"user_id":"string","email":"string"}}'
+        echo "schemas registered"
+    networks:
+      - eventmesh-net
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfiles/gateway.Dockerfile
+    ports:
+      - "50051:50051"
+      - "2112:2112"
+    command: ["-kafka-broker=kafka:9092", "-schema-registry=http://schema-registry:8080"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      seed-schemas:
+        condition: service_completed_successfully
+    networks:
+      - eventmesh-net
+
+  orders-service:
+    build:
+      context: .
+      dockerfile: Dockerfiles/orders-service.Dockerfile
+    command: ["-gateway-addr=gateway:50051"]
+    depends_on:
+      - gateway
+    networks:
+      - eventmesh-net
+
+  users-service:
+    build:
+      context: .
+      dockerfile: Dockerfiles/users-service.Dockerfile
+    command: ["-gateway-addr=gateway:50051"]
+    depends_on:
+      - gateway
+    networks:
+      - eventmesh-net
+
+  analytics-consumer:
+    build:
+      context: .
+      dockerfile: Dockerfiles/analytics-consumer.Dockerfile
+    ports:
+      - "2113:2113"
+    command: ["-kafka-broker=kafka:9092", "-redis-addr=redis:6379"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - eventmesh-net
+
+  audit-consumer:
+    build:
+      context: .
+      dockerfile: Dockerfiles/audit-consumer.Dockerfile
+    command: ["-kafka-broker=kafka:9092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - eventmesh-net
+
+  dlq-consumer:
+    build:
+      context: .
+      dockerfile: Dockerfiles/dlq-consumer.Dockerfile
+    command: ["-kafka-broker=kafka:9092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - eventmesh-net
+
+  prometheus:
+    image: prom/prometheus
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - eventmesh-net
+
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3001:3000"
+    networks:
+      - eventmesh-net
+
+networks:
+  eventmesh-net:
+    driver: bridge
