@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-users-service
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.usersService.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-users-service
+  template:
+    metadata:
+      labels:
+        app: eventmesh-users-service
+    spec:
+      initContainers:
+        {{- include "eventmesh.waitFor" (dict "name" "gateway" "host" "eventmesh-gateway") | nindent 8 }}
+      containers:
+        - name: users-service
+          image: "{{ .Values.usersService.image }}:{{ .Values.usersService.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["-gateway-addr=eventmesh-gateway:{{ .Values.gateway.port }}"]
+          resources:
+            {{- toYaml .Values.usersService.resources | nindent 12 }}

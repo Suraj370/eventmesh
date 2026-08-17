@@ -1,0 +1,52 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: eventmesh-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: eventmesh.rules
+      rules:
+        - alert: EventMeshDLQSpike
+          expr: rate(eventmesh_analytics_events_dlq_total[5m]) > 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Events landing in the dead-letter topic"
+            description: "DLQ rate is {{`{{ $value | humanize }}`}} events/sec."
+
+        - alert: EventMeshValidationRejectSpike
+          expr: rate(eventmesh_gateway_events_rejected_total[5m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Gateway is rejecting events on schema validation"
+            description: "Reject rate is {{`{{ $value | humanize }}`}} events/sec for type {{`{{ $labels.type }}`}} — likely a producer publishing against a stale or missing schema."
+
+        - alert: EventMeshProcessingLag
+          expr: |
+            sum(rate(eventmesh_gateway_events_published_total[5m]))
+              - sum(rate(eventmesh_analytics_events_processed_total[5m])) > 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Publish rate exceeds analytics processing rate"
+            description: "Lag of {{`{{ $value | humanize }}`}} events/sec for 5m."
+
+        - alert: EventMeshPodRestarts
+          expr: |
+            increase(kube_pod_container_status_restarts_total{
+              namespace="default",
+              pod=~"eventmesh-.*"
+            }[15m]) > 2
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "EventMesh pod {{`{{ $labels.pod }}`}} restarting"
+            description: "{{`{{ $value }}`}} restarts in 15m."

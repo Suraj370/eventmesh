@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eventmesh-grafana-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  eventmesh.json: |
+    {
+      "title": "EventMesh",
+      "uid": "eventmesh-pipeline",
+      "timezone": "browser",
+      "panels": [
+        {
+          "id": 1,
+          "title": "Gateway Publish Rate (by topic)",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [{
+            "expr": "sum(rate(eventmesh_gateway_events_published_total[1m])) by (topic)",
+            "legendFormat": "{{`{{topic}}`}}"
+          }]
+        },
+        {
+          "id": 2,
+          "title": "Analytics Processed Rate",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [{
+            "expr": "sum(rate(eventmesh_analytics_events_processed_total[1m])) by (type)",
+            "legendFormat": "{{`{{type}}`}}"
+          }]
+        },
+        {
+          "id": 3,
+          "title": "DLQ Rate",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [{
+            "expr": "sum(rate(eventmesh_analytics_events_dlq_total[1m])) by (type)",
+            "legendFormat": "{{`{{type}}`}}"
+          }]
+        },
+        {
+          "id": 4,
+          "title": "Gateway Validation Rejects",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [{
+            "expr": "sum(rate(eventmesh_gateway_events_rejected_total[1m])) by (type)",
+            "legendFormat": "{{`{{type}}`}}"
+          }]
+        },
+        {
+          "id": 5,
+          "title": "Pod Restarts",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [{
+            "expr": "increase(kube_pod_container_status_restarts_total{namespace=\"default\", pod=~\"eventmesh-.*\"}[1h])",
+            "legendFormat": "{{`{{pod}}`}}"
+          }]
+        },
+        {
+          "id": 6,
+          "title": "Total Events Published",
+          "type": "stat",
+          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 16},
+          "targets": [{
+            "expr": "sum(eventmesh_gateway_events_published_total)",
+            "legendFormat": "total"
+          }]
+        },
+        {
+          "id": 7,
+          "title": "Total Duplicates Skipped",
+          "type": "stat",
+          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 16},
+          "targets": [{
+            "expr": "sum(eventmesh_analytics_events_duplicate_total)",
+            "legendFormat": "total"
+          }]
+        }
+      ],
+      "schemaVersion": 38,
+      "version": 1
+    }

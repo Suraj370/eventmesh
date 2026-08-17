@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-orders-service
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.ordersService.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-orders-service
+  template:
+    metadata:
+      labels:
+        app: eventmesh-orders-service
+    spec:
+      initContainers:
+        {{- include "eventmesh.waitFor" (dict "name" "gateway" "host" "eventmesh-gateway") | nindent 8 }}
+      containers:
+        - name: orders-service
+          image: "{{ .Values.ordersService.image }}:{{ .Values.ordersService.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          # no ports exposed and no HTTP surface to probe — this is a
+          # background publish loop, so a crash is caught by the container
+          # exiting and the normal Deployment restart policy, not a probe.
+          args: ["-gateway-addr=eventmesh-gateway:{{ .Values.gateway.port }}"]
+          resources:
+            {{- toYaml .Values.ordersService.resources | nindent 12 }}

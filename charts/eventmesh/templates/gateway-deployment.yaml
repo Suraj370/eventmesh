@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-gateway
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-gateway
+  template:
+    metadata:
+      labels:
+        app: eventmesh-gateway
+    spec:
+      initContainers:
+        {{- include "eventmesh.waitFor" (dict "name" "kafka" "host" "eventmesh-kafka") | nindent 8 }}
+        {{- include "eventmesh.waitFor" (dict "name" "schema-registry" "host" "eventmesh-schema-registry") | nindent 8 }}
+      containers:
+        - name: gateway
+          image: "{{ .Values.gateway.image }}:{{ .Values.gateway.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args:
+            - "-kafka-broker={{ .Values.kafka.broker }}"
+            - "-schema-registry=http://eventmesh-schema-registry:{{ .Values.schemaRegistry.port }}"
+          ports:
+            - containerPort: {{ .Values.gateway.port }}
+            - containerPort: {{ .Values.gateway.metricsPort }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: {{ .Values.gateway.metricsPort }}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: {{ .Values.gateway.metricsPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}

@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-analytics-consumer
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.analyticsConsumer.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-analytics-consumer
+  template:
+    metadata:
+      labels:
+        app: eventmesh-analytics-consumer
+    spec:
+      initContainers:
+        {{- include "eventmesh.waitFor" (dict "name" "kafka" "host" "eventmesh-kafka") | nindent 8 }}
+        {{- include "eventmesh.waitFor" (dict "name" "redis" "host" "eventmesh-redis") | nindent 8 }}
+      containers:
+        - name: analytics-consumer
+          image: "{{ .Values.analyticsConsumer.image }}:{{ .Values.analyticsConsumer.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args:
+            - "-kafka-broker={{ .Values.kafka.broker }}"
+            - "-redis-addr={{ .Values.redis.addr }}"
+            - "-topics={{ .Values.topics }}"
+          ports:
+            - containerPort: {{ .Values.analyticsConsumer.metricsPort }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: {{ .Values.analyticsConsumer.metricsPort }}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: {{ .Values.analyticsConsumer.metricsPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.analyticsConsumer.resources | nindent 12 }}

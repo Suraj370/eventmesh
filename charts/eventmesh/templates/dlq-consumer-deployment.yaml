@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-dlq-consumer
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.dlqConsumer.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-dlq-consumer
+  template:
+    metadata:
+      labels:
+        app: eventmesh-dlq-consumer
+    spec:
+      initContainers:
+        {{- include "eventmesh.waitFor" (dict "name" "kafka" "host" "eventmesh-kafka") | nindent 8 }}
+      containers:
+        - name: dlq-consumer
+          image: "{{ .Values.dlqConsumer.image }}:{{ .Values.dlqConsumer.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["-kafka-broker={{ .Values.kafka.broker }}"]
+          resources:
+            {{- toYaml .Values.dlqConsumer.resources | nindent 12 }}

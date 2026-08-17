@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: eventmesh-analytics-consumer
+  labels:
+    app: eventmesh-analytics-consumer
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: eventmesh-analytics-consumer
+  ports:
+    - name: metrics
+      port: {{ .Values.analyticsConsumer.metricsPort }}
+      targetPort: {{ .Values.analyticsConsumer.metricsPort }}

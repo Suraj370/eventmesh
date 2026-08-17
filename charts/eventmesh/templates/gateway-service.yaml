@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: eventmesh-gateway
+  labels:
+    app: eventmesh-gateway
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: eventmesh-gateway
+  ports:
+    - name: grpc
+      port: {{ .Values.gateway.port }}
+      targetPort: {{ .Values.gateway.port }}
+    - name: metrics
+      port: {{ .Values.gateway.metricsPort }}
+      targetPort: {{ .Values.gateway.metricsPort }}

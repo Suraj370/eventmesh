@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-schema-registry
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  # single replica: schemas persist to a local file, not shared storage —
+  # scaling this out needs a real backing store first.
+  replicas: {{ .Values.schemaRegistry.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-schema-registry
+  template:
+    metadata:
+      labels:
+        app: eventmesh-schema-registry
+    spec:
+      # distroless nonroot images run as uid/gid 65532; fsGroup makes the
+      # mounted emptyDir writable by that user for schemas.json persistence.
+      securityContext:
+        fsGroup: 65532
+      containers:
+        - name: schema-registry
+          image: "{{ .Values.schemaRegistry.image }}:{{ .Values.schemaRegistry.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - containerPort: {{ .Values.schemaRegistry.port }}
+          readinessProbe:
+            httpGet:
+              path: /schemas
+              port: {{ .Values.schemaRegistry.port }}
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /schemas
+              port: {{ .Values.schemaRegistry.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.schemaRegistry.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}

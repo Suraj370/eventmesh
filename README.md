@@ -97,8 +97,10 @@ This repo is being built as a sequence of phases, each its own commit:
 4. **Local dev stack** *(this phase)* — Dockerfiles for every service, a full
    `docker-compose.yml` (Kafka, Redis, schema-registry, gateway, producers,
    consumers, Prometheus, Grafana), and Prometheus scrape config.
-5. **Kubernetes** *(next)* — Helm chart for all seven services + Redis, with
-   resource requests/limits and health probes from the start.
+5. **Kubernetes** *(this phase)* — Helm chart for all seven services + Kafka
+   + Redis, with resource requests/limits and health probes on everything
+   that exposes an HTTP port, plus a ServiceMonitor, PrometheusRule, and
+   Grafana dashboard for the mesh's actual metrics.
 6. **GCP infrastructure** *(next)* — Terraform for GKE + Artifact Registry +
    VPC, GCP-native from the start.
 7. **GitOps** *(next)* — ArgoCD Application manifest for auto-sync on push.
@@ -127,3 +129,31 @@ land in the DLQ, publish directly through the gateway with an event type that
 has no registered schema and isn't in `analytics-consumer`'s
 `knownEventTypes` — e.g. `type=payment.refunded` — and follow it in
 `dlq-consumer`'s logs.
+
+## Kubernetes Deployment
+
+```bash
+# build images and load them into a local kind cluster
+for svc in gateway schema-registry orders-service users-service analytics-consumer audit-consumer dlq-consumer; do
+  docker build -t eventmesh-$svc:latest -f Dockerfiles/$svc.Dockerfile .
+  kind load docker-image eventmesh-$svc:latest
+done
+
+helm upgrade --install eventmesh ./charts/eventmesh
+
+# seed schemas once the schema-registry pod is up
+kubectl port-forward svc/eventmesh-schema-registry 8080:8080 &
+./scripts/register-schemas.sh
+```
+
+Every Deployment has resource requests/limits set in `values.yaml`. Services
+with an HTTP surface (`gateway`, `schema-registry`, `analytics-consumer`,
+`redis`) get liveness/readiness probes; the pure background workers
+(`orders-service`, `users-service`, `audit-consumer`, `dlq-consumer`) have no
+HTTP port to probe, so a crash is caught by the container exiting and the
+Deployment's normal restart behavior instead.
+
+`schema-registry` runs as a single replica backed by an `emptyDir` — schemas
+don't survive a pod reschedule. That's fine for a demo; a real deployment
+would back it with a PVC or an external store before scaling past one
+replica.

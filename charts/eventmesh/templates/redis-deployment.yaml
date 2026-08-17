@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-redis
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  # single replica: idempotency keys are TTL'd, cache-like data — losing
+  # them on restart just risks a brief window of duplicate processing, not
+  # correctness, so this doesn't need to be a StatefulSet with persistence.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: eventmesh-redis
+  template:
+    metadata:
+      labels:
+        app: eventmesh-redis
+    spec:
+      containers:
+        - name: redis
+          image: "{{ .Values.redis.image }}:{{ .Values.redis.tag }}"
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }

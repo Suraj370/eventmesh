@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventmesh-audit-consumer
+  labels:
+    {{- include "eventmesh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.auditConsumer.replicas }}
+  selector:
+    matchLabels:
+      app: eventmesh-audit-consumer
+  template:
+    metadata:
+      labels:
+        app: eventmesh-audit-consumer
+    spec:
+      initContainers:
+        {{- include "eventmesh.waitFor" (dict "name" "kafka" "host" "eventmesh-kafka") | nindent 8 }}
+      containers:
+        - name: audit-consumer
+          image: "{{ .Values.auditConsumer.image }}:{{ .Values.auditConsumer.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args:
+            - "-kafka-broker={{ .Values.kafka.broker }}"
+            - "-topics={{ .Values.topics }}"
+          resources:
+            {{- toYaml .Values.auditConsumer.resources | nindent 12 }}
