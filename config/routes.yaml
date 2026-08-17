@@ -1,0 +1,11 @@
+# Maps event types to Kafka topics. The gateway consults this at publish
+# time so new services can start emitting new event types without any
+# gateway code change — just a new route entry.
+#
+# "match" is a prefix match against the event's Type field.
+routes:
+  - match: "order."
+    topic: "orders-events"
+  - match: "user."
+    topic: "user-events"
+default_topic: "misc-events"

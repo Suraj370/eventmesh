@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package proto;
+
+option go_package = "github.com/cotishq/eventmesh/proto";
+
+service GatewayService {
+    rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
+}
+
+message PublishEventRequest {
+    string id = 1;
+    string type = 2;
+    string source = 3;
+    string payload = 4; // JSON-encoded payload, validated against the schema registry
+}
+
+message PublishEventResponse {
+    string status = 1;
+    string topic = 2; // which Kafka topic the event was routed to
+}

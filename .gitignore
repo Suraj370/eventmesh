@@ -1,0 +1,6 @@
+infra/.terraform/
+infra/*.tfplan
+*.log
+.env
+.env.*
+schemas.json
